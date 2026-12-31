@@ -4,8 +4,8 @@
  *
  * The SDK path in `onecli.ts` registers the agent and fetches its proxy settings
  * from the management API at every spawn. OneCLI v3 has neither call: an operator
- * starts an "agent session" once and gets one token for it. The proxy side did not
- * change, so with the token in hand the rest of the contribution is static. A 1.36
+ * starts an "agent session" once and gets one token for it. The way a client signs in
+ * to the proxy did not change, so with the token in hand the rest is static. A 1.36
  * agent token works the same way, so this can be switched on before the gateway is
  * upgraded and it survives a rollback.
  *
@@ -15,12 +15,13 @@
  *   ONECLI_PROXY_CA_FILE      the gateway's CA certificate, a file on this host
  *   ONECLI_PROXY_ADDRESS      host:port as a container sees it
  *                             (default host.docker.internal:10255)
- *   ONECLI_NO_PROXY           optional NO_PROXY list. v3's gateway refuses private
- *                             addresses, so LAN hosts an agent calls go here
+ *   ONECLI_NO_PROXY           NO_PROXY list. Needed on v3 when an agent calls LAN
+ *                             hosts, because its gateway refuses private addresses
  *
  * The token is one identity with one set of services, so it is bound to one agent
  * group: a second group fails to spawn rather than quietly getting the first one's
- * access. No held-request approvals in this mode.
+ * access. Not available in this mode: held-request approvals, and the credential stub
+ * files the management API can return for connected apps.
  */
 import { X509Certificate } from 'node:crypto';
 import fs from 'node:fs';
@@ -67,16 +68,45 @@ function readCa(file: string): string {
   return pem;
 }
 
-/** The proxy environment and CA mounts for one session. Never logs or throws the token. */
-export function sessionTokenContribution(dataDir: string, agentGroupId: string): GatewayContribution {
+interface Settings {
+  token: string;
+  group: string;
+  address: string;
+  ca: string;
+}
+
+/** Read and check every setting. Throws on the first bad one, never quoting the token. */
+function readSettings(): Settings {
   const token = setting('ONECLI_PROXY_TOKEN');
   if (!TOKEN.test(token)) throw new Error('ONECLI_PROXY_TOKEN is missing or is not a OneCLI proxy token');
-  if (setting('ONECLI_PROXY_TOKEN_GROUP') !== agentGroupId) {
-    throw new Error(`ONECLI_PROXY_TOKEN is not for agent group ${agentGroupId} (see ONECLI_PROXY_TOKEN_GROUP)`);
-  }
+  const group = setting('ONECLI_PROXY_TOKEN_GROUP');
+  if (!group) throw new Error('ONECLI_PROXY_TOKEN_GROUP is not set');
   const address = setting('ONECLI_PROXY_ADDRESS') || 'host.docker.internal:10255';
   if (!ADDRESS.test(address)) throw new Error('ONECLI_PROXY_ADDRESS must be host:port');
-  const ca = readCa(setting('ONECLI_PROXY_CA_FILE'));
+  return { token, group, address, ca: readCa(setting('ONECLI_PROXY_CA_FILE')) };
+}
+
+/**
+ * What would make every spawn fail, or undefined. A refused spawn is only a retry line
+ * in the log and the user gets no reply, so the provider reports this once at startup.
+ */
+export function configurationProblem(sdkUrl: string | undefined): string | undefined {
+  try {
+    if (sessionTokenConfigured()) readSettings();
+    else requireSdkUrl(sdkUrl);
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+    return error.message;
+  }
+}
+
+/** The proxy environment and CA mounts for one session. Never logs or throws the token. */
+export function sessionTokenContribution(dataDir: string, agentGroupId: string): GatewayContribution {
+  const { token, group, address, ca } = readSettings();
+  if (group !== agentGroupId) {
+    throw new Error(`ONECLI_PROXY_TOKEN is not for agent group ${agentGroupId} (see ONECLI_PROXY_TOKEN_GROUP)`);
+  }
 
   const proxy = `http://x:${token}@${address}`;
   const env: Record<string, string> = {

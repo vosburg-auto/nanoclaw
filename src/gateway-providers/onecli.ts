@@ -17,7 +17,12 @@ import {
 } from './gateway-provider-registry.js';
 
 import { combinedCaBundle, stageOnecliFile } from './onecli-files.js';
-import { requireSdkUrl, sessionTokenConfigured, sessionTokenContribution } from './onecli-session.js';
+import {
+  configurationProblem,
+  requireSdkUrl,
+  sessionTokenConfigured,
+  sessionTokenContribution,
+} from './onecli-session.js';
 
 // Fork: built on first use, because a session-token install has no ONECLI_URL.
 let client: OneCLI | undefined;
@@ -74,6 +79,8 @@ function onecliApprovalSource(): GatewayApprovalSource {
 }
 
 registerGatewayProvider('onecli', () => {
+  const problem = configurationProblem(ONECLI_URL);
+  if (problem) log.error('OneCLI is misconfigured: no agent can start until .env is fixed', { problem });
   // Fork: a fixed proxy token instead of the management API. See onecli-session.ts.
   if (sessionTokenConfigured()) {
     return {

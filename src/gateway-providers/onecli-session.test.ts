@@ -147,6 +147,24 @@ describe('OneCLI session token mode', () => {
     expect([env!.NO_PROXY, env!.no_proxy]).toEqual(['192.0.2.7,localhost', '192.0.2.7,localhost']);
   });
 
+  it.each([
+    [{ ONECLI_PROXY_TOKEN: `oc_key_${BODY}` }, 'is not a OneCLI proxy token'],
+    [{ ONECLI_PROXY_TOKEN_GROUP: '' }, 'ONECLI_PROXY_TOKEN_GROUP is not set'],
+    [{ ONECLI_PROXY_CA_FILE: '/nonexistent/ca.pem' }, 'ENOENT'],
+  ])('reports a setting that blocks every spawn at startup, and still starts', (bad, problem) => {
+    dotenv(bad as Record<string, string>);
+    expect(provider().kind).toBe('onecli');
+    expect(log.error).toHaveBeenCalledTimes(1);
+    expect(log.error.mock.calls[0][1].problem).toContain(problem);
+    expect(JSON.stringify(log.error.mock.calls)).not.toContain(BODY);
+  });
+
+  it('reports nothing at startup when the settings are good', () => {
+    dotenv();
+    provider();
+    expect(log.error).not.toHaveBeenCalled();
+  });
+
   it('refuses every agent group but the one the token is for', async () => {
     dotenv();
     const other = { ...input, key: { ...input.key, agentGroupId: 'group-2' } };
@@ -192,13 +210,14 @@ describe('OneCLI without a session token', () => {
   it('still uses the SDK, with approvals', async () => {
     cfg.url = 'http://localhost:1';
     expect(provider().approvals).toBeTypeOf('function');
+    expect(log.error).not.toHaveBeenCalled();
     expect((await provider().contribute(input)).env).toMatchObject({ FROM: 'sdk' });
     expect(sdk.built).toHaveBeenCalledWith({ url: 'http://localhost:1', apiKey: undefined });
   });
 
   it('never falls back to the public cloud when no URL is set either', async () => {
-    sdk.built.mockClear();
     expect(provider().approvals).toBeUndefined();
+    expect(log.error).toHaveBeenCalledTimes(1);
     await expect(provider().contribute(input)).rejects.toThrow('OneCLI is not configured');
     expect(sdk.built).not.toHaveBeenCalled();
   });

@@ -45,7 +45,7 @@ to set any auth headers.
 ## Credential Stubs for MCP Servers
 
 Some MCP servers need local credential files to start. Stubs for connected
-apps are pre-written automatically. Files containing `"onecli-managed"`
+apps may already be there, depending on how this install reaches OneCLI. Files containing `"onecli-managed"`
 values are managed by OneCLI — do NOT modify or delete them.
 
 If an MCP server won't start due to missing credentials, create stubs
