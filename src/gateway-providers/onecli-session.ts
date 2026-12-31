@@ -87,7 +87,8 @@ function readSettings(): Settings {
 }
 
 /**
- * What would make every spawn fail, or undefined. A refused spawn is only a retry line
+ * A missing or malformed setting, or undefined. A wrong but well-formed group id is not
+ * caught here: this runs before any group is known. A refused spawn is only a retry line
  * in the log and the user gets no reply, so the provider reports this once at startup.
  */
 export function configurationProblem(sdkUrl: string | undefined): string | undefined {

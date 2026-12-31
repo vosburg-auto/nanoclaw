@@ -57,13 +57,15 @@ https://www.onecli.sh/docs/guides/credential-stubs/general-app
 
 If you get a 401, 403, or a gateway error (e.g., `app_not_connected`):
 
-**Step 1 — Show the user a connect link.** Use the `url` (or `connect_url`)
-from the error response:
+**Step 1 — If it is a connect error, show the link.** For
+`app_not_connected` or `service_needs_reconnect`, use the `url` (or
+`connect_url`) from the error response:
 
 > To connect [service], open this link:
 > [the link from the error response]
 
-Read the `error` code first, because the link does not always mean "connect":
+A link in a service's own `401`/`403` is not a OneCLI link: do not relay it.
+The gateway's other `error` codes mean something else:
 
 - `not_in_session`, `permission_not_set`, `permission_never`: the service is
   connected, but you were not given it. Show the link and say that a person
