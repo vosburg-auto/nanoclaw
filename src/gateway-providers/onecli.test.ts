@@ -14,6 +14,8 @@ vi.mock('@onecli-sh/sdk', () => ({
   },
 }));
 vi.mock('../log.js', () => ({ log: { info: vi.fn() } }));
+// Fork: this suite covers the SDK path whatever the host's .env says.
+vi.mock('../env.js', () => ({ envValue: () => undefined }));
 vi.mock('../config.js', () => ({
   ONECLI_URL: 'http://localhost:1',
   ONECLI_API_KEY: 'unused',

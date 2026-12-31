@@ -504,6 +504,32 @@
       "guard": "pnpm exec vitest run src/container-runtime.host-gateway.test.ts"
     },
     {
+      "path": "src/gateway-providers/onecli-session.test.ts",
+      "kind": "test",
+      "status": "carried",
+      "intent": "Guards the fixed proxy token mode, its one-group binding and the refusal to fall back to the public cloud."
+    },
+    {
+      "path": "src/gateway-providers/onecli-session.ts",
+      "kind": "source",
+      "status": "carried",
+      "intent": "Fixed OneCLI proxy token from .env (ONECLI_PROXY_TOKEN), so spawns need no management API. OneCLI v3 has no per-agent registration.",
+      "guard": "pnpm exec vitest run src/gateway-providers/onecli-session.test.ts"
+    },
+    {
+      "path": "src/gateway-providers/onecli.test.ts",
+      "kind": "test",
+      "status": "carried",
+      "intent": "Keeps upstream's SDK-path suite off the host's .env, which may select the fixed-token mode."
+    },
+    {
+      "path": "src/gateway-providers/onecli.ts",
+      "kind": "source",
+      "status": "carried",
+      "intent": "Selects the fixed-token mode when ONECLI_PROXY_TOKEN is set; builds the SDK client on first use and never without ONECLI_URL.",
+      "guard": "pnpm exec vitest run src/gateway-providers/onecli-session.test.ts"
+    },
+    {
       "path": "src/index.ts",
       "kind": "source",
       "status": "carried",
@@ -701,6 +727,18 @@
       "kind": "test",
       "status": "carried",
       "intent": "Passes the stop signal to the real runPollLoop and aborts in a finally, so the loop cannot outlive the test and steal later files' messages_in rows (the poll-loop.test.ts 'nudges a second task run' timeout under a full bun test run)."
+    },
+    {
+      "path": "container/skills/onecli-gateway/SKILL.md",
+      "kind": "doc",
+      "status": "carried",
+      "intent": "OneCLI v3 error answers: the link is in `url`, and which error codes mean a person must allow the service rather than connect it."
+    },
+    {
+      "path": "container/skills/onecli-gateway/instructions.md",
+      "kind": "doc",
+      "status": "carried",
+      "intent": "OneCLI v3 error answers: the link is in `url`; not_in_session is not a connect request."
     },
     {
       "path": ".github/workflows/registry-skills.yml",
