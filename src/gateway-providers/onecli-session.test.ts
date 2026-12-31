@@ -101,12 +101,31 @@ function dotenv(overrides: Record<string, string> = {}): void {
   );
 }
 
+/** Replace the host's trust stores, so the result does not depend on the machine. */
+function systemTrust(content: string | undefined): void {
+  const read = fs.readFileSync;
+  vi.spyOn(fs, 'readFileSync').mockImplementation(((file: fs.PathOrFileDescriptor, ...args: unknown[]) => {
+    if (typeof file === 'string' && /^\/etc\/(ssl|pki)\//.test(file)) {
+      if (content === undefined) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+      return content;
+    }
+    return Reflect.apply(read, fs, [file, ...args]);
+  }) as typeof fs.readFileSync);
+}
+
 describe('OneCLI session token mode', () => {
-  it('contributes the proxy environment and CA mounts without the SDK', async () => {
+  // ONECLI_URL stays set through the cutover; the token must win over it.
+  it.each([
+    ['with a system trust store', 'SYSTEM CA\n', undefined],
+    ['without one', undefined, undefined],
+    ['with ONECLI_URL also set', 'SYSTEM CA\n', 'http://localhost:1'],
+  ])('contributes the proxy environment and CA mounts without the SDK, %s', async (_name, system, url) => {
     dotenv();
+    cfg.url = url;
+    systemTrust(system);
     const { env, mounts } = await provider().contribute(input);
     const proxy = `http://x:${V3}@host.docker.internal:10255`;
-    const trust = mounts!.length === 2 ? '/tmp/onecli-combined-ca.pem' : undefined;
+    const trust = '/tmp/onecli-combined-ca.pem';
     expect(env).toEqual({
       HTTPS_PROXY: proxy,
       HTTP_PROXY: proxy,
@@ -117,22 +136,19 @@ describe('OneCLI session token mode', () => {
       GIT_TERMINAL_PROMPT: '0',
       GIT_HTTP_PROXY_AUTHMETHOD: 'basic',
       CLAUDE_CODE_OAUTH_TOKEN: 'placeholder',
-      ...(trust ? { SSL_CERT_FILE: trust, DENO_CERT: trust } : {}),
-    });
-    expect(mounts![0]).toMatchObject({
-      class: 'allowlisted-extra',
-      containerPath: '/tmp/onecli-gateway-ca.pem',
-      mode: 'ro',
-      groupScope: 'group-1',
+      ...(system ? { SSL_CERT_FILE: trust, DENO_CERT: trust } : {}),
     });
     const ca = fs.readFileSync(cert('ca.pem'), 'utf8');
-    for (const m of mounts!) expect(fs.readFileSync(m.hostPath, 'utf8')).toContain(ca.trim());
+    const want = [['/tmp/onecli-gateway-ca.pem', ca], ...(system ? [[trust, `SYSTEM CA\n${ca.trimEnd()}\n`]] : [])];
+    expect(mounts!.map((m) => [m.containerPath, fs.readFileSync(m.hostPath, 'utf8')])).toEqual(want);
+    for (const m of mounts!) expect(m).toMatchObject({ class: 'allowlisted-extra', mode: 'ro', groupScope: 'group-1' });
     expect(sdk.built).not.toHaveBeenCalled();
     expect(JSON.stringify(log.info.mock.calls)).not.toContain(BODY);
   });
 
   it('exposes no approvals, so the host starts no long-poll', () => {
     dotenv();
+    cfg.url = 'http://localhost:1';
     expect(provider().approvals).toBeUndefined();
   });
 

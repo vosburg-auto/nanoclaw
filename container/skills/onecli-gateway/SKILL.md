@@ -55,11 +55,11 @@ https://www.onecli.sh/docs/guides/credential-stubs/general-app
 
 ## When a Request Fails
 
-If you get a 401, 403, or a gateway error (e.g., `app_not_connected`):
+If you get a 401, 403, or a gateway error (e.g., `no_service` or `app_not_connected`):
 
 **Step 1 — If it is a connect error, show the link.** For
-`app_not_connected` or `service_needs_reconnect`, use the `url` (or
-`connect_url`) from the error response:
+`no_service`, `app_not_connected` or `service_needs_reconnect`, use the
+`url` (or `connect_url`) from the error response:
 
 > To connect [service], open this link:
 > [the link from the error response]
@@ -70,13 +70,14 @@ The gateway's other `error` codes mean something else:
 - `not_in_session`, `permission_not_set`, `permission_never`: the service is
   connected, but you were not given it. Show the link and say that a person
   has to allow it for you; connecting the account again does not help.
-- `service_needs_reconnect`: the account must be connected again.
-- `session_over`, `session_paused`, or a proxy error 407 or 429: your own
+- `credential_unavailable`: OneCLI could not read the stored value. Show the
+  link: a person re-enters the value there. There is nothing to connect.
+- `session_over`, `session_paused`, or a refused proxy connection (407 or 429): your own
   access to the gateway stopped. Tell the user, do not keep retrying (more
   tries can block this machine), and do not ask them to connect anything.
 
-If there is no link in the error, tell the user to open the
-OneCLI dashboard and connect the service there.
+If a connect error has no link, tell the user to open the OneCLI dashboard
+and connect the service there.
 
 **Step 2 — Retry after the user connects.** Let the user know you will
 retry once they have connected. When they confirm, retry the original
