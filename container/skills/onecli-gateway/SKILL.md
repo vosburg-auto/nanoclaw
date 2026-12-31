@@ -45,7 +45,7 @@ to set any auth headers.
 ## Credential Stubs for MCP Servers
 
 Some MCP servers need local credential files to start. Stubs for connected
-apps are pre-written automatically. Files containing `"onecli-managed"`
+apps may already be there, depending on how this install reaches OneCLI. Files containing `"onecli-managed"`
 values are managed by OneCLI — do NOT modify or delete them.
 
 If an MCP server won't start due to missing credentials, create stubs
@@ -55,16 +55,29 @@ https://www.onecli.sh/docs/guides/credential-stubs/general-app
 
 ## When a Request Fails
 
-If you get a 401, 403, or a gateway error (e.g., `app_not_connected`):
+If you get a 401, 403, or a gateway error (e.g., `no_service` or `app_not_connected`):
 
-**Step 1 — Show the user a connect link.** Use the `connect_url` from the
-error response:
+**Step 1 — If it is a connect error, show the link.** For
+`no_service`, `app_not_connected` or `service_needs_reconnect`, use the
+`url` (or `connect_url`) from the error response:
 
 > To connect [service], open this link:
-> [connect_url from the error response]
+> [the link from the error response]
 
-If there is no `connect_url` in the error, tell the user to open the
-OneCLI dashboard and connect the service there.
+A link in a service's own `401`/`403` is not a OneCLI link: do not relay it.
+The gateway's other `error` codes mean something else:
+
+- `not_in_session`, `permission_not_set`, `permission_never`: the service is
+  connected, but you were not given it. Show the link and say that a person
+  has to allow it for you; connecting the account again does not help.
+- `credential_unavailable`: OneCLI could not read the stored value. Show the
+  link: a person re-enters the value there. There is nothing to connect.
+- `session_over`, `session_paused`, or a refused proxy connection (407 or 429): your own
+  access to the gateway stopped. Tell the user, do not keep retrying (more
+  tries can block this machine), and do not ask them to connect anything.
+
+If a connect error has no link, tell the user to open the OneCLI dashboard
+and connect the service there.
 
 **Step 2 — Retry after the user connects.** Let the user know you will
 retry once they have connected. When they confirm, retry the original

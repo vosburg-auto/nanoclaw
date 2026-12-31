@@ -17,8 +17,19 @@ import {
 } from './gateway-provider-registry.js';
 
 import { combinedCaBundle, stageOnecliFile } from './onecli-files.js';
+import {
+  configurationProblem,
+  requireSdkUrl,
+  sessionTokenConfigured,
+  sessionTokenContribution,
+} from './onecli-session.js';
 
-const onecli = new OneCLI({ url: ONECLI_URL, apiKey: ONECLI_API_KEY });
+// Fork: built on first use, because a session-token install has no ONECLI_URL.
+let client: OneCLI | undefined;
+function onecli(): OneCLI {
+  requireSdkUrl(ONECLI_URL);
+  return (client ??= new OneCLI({ url: ONECLI_URL, apiKey: ONECLI_API_KEY }));
+}
 
 /** Convert the typed SDK response without its shared temporary-file side effects. */
 function contributionFromConfig(config: ContainerConfig, groupScope: string): GatewayContribution {
@@ -57,7 +68,7 @@ function contributionFromConfig(config: ContainerConfig, groupScope: string): Ga
 function onecliApprovalSource(): GatewayApprovalSource {
   return {
     subscribe(handler) {
-      const handle = onecli.configureManualApproval(async (request) =>
+      const handle = onecli().configureManualApproval(async (request) =>
         // The SDK's ApprovalRequest is structurally the neutral shape (the
         // hosted gateway's `summary` rides as an extra field).
         handler(request as unknown as GatewayApprovalRequest),
@@ -67,16 +78,32 @@ function onecliApprovalSource(): GatewayApprovalSource {
   };
 }
 
-registerGatewayProvider('onecli', () => ({
-  kind: 'onecli',
-  approvals: onecliApprovalSource,
-  async contribute({ key, groupName }) {
-    // OneCLI agent identifier is always the agent group id — stable across
-    // sessions and reversible via getAgentGroup() for approval routing.
-    await onecli.ensureAgent({ name: groupName, identifier: key.agentGroupId });
-    const config = await onecli.getContainerConfig({ agent: key.agentGroupId });
-    const contribution = contributionFromConfig(config, key.agentGroupId);
-    log.info('OneCLI gateway applied', { agentGroupId: key.agentGroupId, sessionId: key.sessionId });
-    return contribution;
-  },
-}));
+registerGatewayProvider('onecli', () => {
+  const problem = configurationProblem(ONECLI_URL);
+  if (problem) log.error('OneCLI is misconfigured: no agent can start until .env is fixed', { problem });
+  // Fork: a fixed proxy token instead of the management API. See onecli-session.ts.
+  if (sessionTokenConfigured()) {
+    return {
+      kind: 'onecli',
+      async contribute({ key }) {
+        const contribution = sessionTokenContribution(DATA_DIR, key.agentGroupId);
+        log.info('OneCLI session token applied', { agentGroupId: key.agentGroupId, sessionId: key.sessionId });
+        return contribution;
+      },
+    };
+  }
+  return {
+    kind: 'onecli',
+    // No URL: contribute() refuses each spawn; the host itself must still start.
+    ...(ONECLI_URL ? { approvals: onecliApprovalSource } : {}),
+    async contribute({ key, groupName }) {
+      // OneCLI agent identifier is always the agent group id — stable across
+      // sessions and reversible via getAgentGroup() for approval routing.
+      await onecli().ensureAgent({ name: groupName, identifier: key.agentGroupId });
+      const config = await onecli().getContainerConfig({ agent: key.agentGroupId });
+      const contribution = contributionFromConfig(config, key.agentGroupId);
+      log.info('OneCLI gateway applied', { agentGroupId: key.agentGroupId, sessionId: key.sessionId });
+      return contribution;
+    },
+  };
+});
